@@ -1,9 +1,9 @@
 // 开发环境走 vite 代理（vite.config.js 里 /api → http://localhost:3000），
 // 生产环境用 VITE_API_BASE_URL 指定后端地址。
-// 之前这里硬编码成 Railway 的旧地址，本地起后端也连不上，改成按环境取值。
+// 后端已从 Railway 搬到 Netlify Functions，旧地址作废。
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? '/api' : 'https://mall-api-production-a754.up.railway.app/api')
+  (import.meta.env.DEV ? '/api' : 'https://spyderman-mall-api.netlify.app/api')
 
 const getToken = () => localStorage.getItem('token')
 

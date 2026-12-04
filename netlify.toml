@@ -1,0 +1,14 @@
+[build]
+  # vite 在 devDependencies 里，而 Netlify 构建时 NODE_ENV=production，
+  # 必须显式 --include=dev，否则 vite 不会被装上、构建直接报 command not found。
+  command = "npm install --include=dev --no-audit --no-fund && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Vue Router 用的是 history 模式，刷新子路由必须回落到 index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
