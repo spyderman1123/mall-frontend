@@ -1,11 +1,21 @@
 // 开发环境走 vite 代理（vite.config.js 里 /api → http://localhost:3000），
-// 生产环境用 VITE_API_BASE_URL 指定后端地址。
-// 后端已从 Railway 搬到 Netlify Functions，旧地址作废。
+// 生产环境用 VITE_API_BASE_URL 指定后端地址，默认指向 Netlify Functions 上的 Express 服务。
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   (import.meta.env.DEV ? '/api' : 'https://spyderman-mall-api.netlify.app/api')
 
 const getToken = () => localStorage.getItem('token')
+
+const buildQuery = (params = {}) => {
+  const search = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      search.append(key, value)
+    }
+  })
+  const qs = search.toString()
+  return qs ? `?${qs}` : ''
+}
 
 const request = async (endpoint, options = {}) => {
   const token = getToken()
@@ -15,28 +25,29 @@ const request = async (endpoint, options = {}) => {
     ...options.headers
   }
 
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers
+  })
+
+  let data = null
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      ...options,
-      headers
-    })
+    data = await response.json()
+  } catch (e) {
+    data = null
+  }
 
-    const data = await response.json()
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
-        window.location.href = '/login'
-      }
-      throw new Error(data.message || '请求失败')
-    }
-
-    return data
-  } catch (error) {
-    console.error('API请求错误:', error)
+  if (!response.ok) {
+    const message =
+      (data && (data.message || (data.errors && data.errors[0] && data.errors[0].msg))) ||
+      `请求失败（${response.status}）`
+    const error = new Error(message)
+    error.status = response.status
+    error.payload = data
     throw error
   }
+
+  return data
 }
 
 export const api = {
@@ -48,18 +59,34 @@ export const api = {
   },
 
   products: {
-    list: (params) => {
-      const query = new URLSearchParams(params).toString()
-      return request(`/products${query ? `?${query}` : ''}`)
+    // 后端查询参数：page / limit / category / search / sort / price_min / price_max
+    list: async (params = {}) => {
+      const res = await request(`/products${buildQuery(params)}`)
+      return res?.data || { products: [], pagination: { total: 0, totalPages: 0, page: 1, limit: 12 } }
     },
-    hot: () => request('/products/hot'),
-    new: () => request('/products/new'),
-    detail: (id) => request(`/products/${id}`)
+    detail: async (id) => {
+      const res = await request(`/products/${id}`)
+      return res?.data || null
+    },
+    hot: async () => {
+      const res = await request('/products/hot')
+      return res?.data || []
+    },
+    new: async () => {
+      const res = await request('/products/new')
+      return res?.data || []
+    }
   },
 
   categories: {
-    list: () => request('/categories'),
-    detail: (id) => request(`/categories/${id}`)
+    list: async () => {
+      const res = await request('/categories')
+      return res?.data || []
+    },
+    detail: async (id) => {
+      const res = await request(`/categories/${id}`)
+      return res?.data || null
+    }
   },
 
   cart: {
@@ -77,10 +104,7 @@ export const api = {
   },
 
   orders: {
-    list: (params) => {
-      const query = new URLSearchParams(params).toString()
-      return request(`/orders${query ? `?${query}` : ''}`)
-    },
+    list: (params = {}) => request(`/orders${buildQuery(params)}`),
     detail: (id) => request(`/orders/${id}`),
     create: (data) => request('/orders/create', { method: 'POST', body: JSON.stringify(data) }),
     pay: (id, paymentMethod) => request(`/orders/${id}/pay`, {

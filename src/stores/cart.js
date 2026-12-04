@@ -1,12 +1,28 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+
+const STORAGE_KEY = 'cart'
+
+const readStorage = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+    return Array.isArray(raw) ? raw : []
+  } catch (e) {
+    return []
+  }
+}
 
 export const useCartStore = defineStore('cart', () => {
-  const items = ref([
-    { id: 1, name: 'KN95级莫兰迪色防护口罩', price: 79, quantity: 2, image: '/src/assets/uploads/goods1.png' },
-    { id: 2, name: '紫米全自动保温杯', price: 59, quantity: 1, image: '/src/assets/uploads/goods2.png' },
-    { id: 3, name: '大容量多功能收纳箱', price: 129, quantity: 1, image: '/src/assets/uploads/goods3.png' }
-  ])
+  // 购物车默认是空的，之前硬编码了 3 件假商品，刷新后还会变回去
+  const items = ref(readStorage())
+
+  watch(
+    items,
+    (value) => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(value))
+    },
+    { deep: true }
+  )
 
   const totalCount = computed(() => {
     return items.value.reduce((sum, item) => sum + item.quantity, 0)

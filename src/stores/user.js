@@ -1,32 +1,48 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
+import { api } from '../api'
 
 export const useUserStore = defineStore('user', () => {
-  const isLoggedIn = ref(false)
-  const userInfo = ref(null)
+  const token = ref(localStorage.getItem('token') || '')
+  const userInfo = ref(JSON.parse(localStorage.getItem('user') || 'null'))
 
-  const login = (username, password) => {
-    if (username && password) {
-      isLoggedIn.value = true
-      userInfo.value = {
-        username: username,
-        avatar: '/src/assets/images/logo.png',
-        phone: '138****8888'
-      }
-      return true
-    }
-    return false
+  const isLoggedIn = computed(() => !!token.value)
+
+  const setSession = (data) => {
+    token.value = data.token
+    userInfo.value = data.user
+    localStorage.setItem('token', data.token)
+    localStorage.setItem('user', JSON.stringify(data.user))
+  }
+
+  // 真实登录：POST /api/users/login
+  const login = async (username, password) => {
+    const res = await api.users.login({ username, password })
+    setSession(res.data)
+    return res.data.user
+  }
+
+  // 真实注册：POST /api/users/register
+  const register = async (payload) => {
+    const res = await api.users.register(payload)
+    setSession(res.data)
+    return res.data.user
   }
 
   const logout = () => {
-    isLoggedIn.value = false
+    token.value = ''
     userInfo.value = null
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
   }
 
   return {
-    isLoggedIn,
+    token,
     userInfo,
+    isLoggedIn,
     login,
-    logout
+    register,
+    logout,
+    setSession
   }
 })
