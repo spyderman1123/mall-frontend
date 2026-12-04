@@ -13,11 +13,11 @@
               <li :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">全部</li>
               <li
                 v-for="cat in categories"
-                :key="cat"
-                :class="{ active: selectedCategory === cat }"
-                @click="selectedCategory = cat"
+                :key="cat.id"
+                :class="{ active: selectedCategory === String(cat.id) }"
+                @click="selectedCategory = String(cat.id)"
               >
-                {{ cat }}
+                {{ cat.name }}
               </li>
             </ul>
           </div>
@@ -50,11 +50,14 @@
           </div>
         </div>
         <div class="filter-actions">
-          <span class="result-count">共找到 {{ filteredProducts.length }} 件商品</span>
+          <span class="result-count">共找到 {{ filteredAll.length }} 件商品</span>
           <button class="clear-filters" v-if="hasActiveFilters" @click="clearFilters">清除筛选</button>
         </div>
       </div>
-      <div class="product-grid">
+      <p v-if="loading" class="list-tip">商品加载中…</p>
+      <p v-else-if="errorMsg" class="list-tip error">{{ errorMsg }}</p>
+      <p v-else-if="!filteredProducts.length" class="list-tip">没有找到符合条件的商品</p>
+      <div v-else class="product-grid">
         <div v-for="product in filteredProducts" :key="product.id" class="product-item" @click="goDetail(product.id)">
           <img :src="product.image" :alt="product.name">
           <h3>{{ product.name }}</h3>
@@ -81,11 +84,18 @@ import { useRouter, useRoute } from 'vue-router'
 import Header from '../components/Header.vue'
 import Footer from '../components/Footer.vue'
 import { useCartStore } from '../stores/cart'
+import { api } from '../api'
+import { buildCategoryIndex, toViewProducts } from '../data/adapter'
 
 const router = useRouter()
 const route = useRoute()
 const cartStore = useCartStore()
-const categories = ['生鲜', '美食', '餐厨', '电器', '居家', '洗护', '孕婴', '服装']
+
+const categories = ref([]) // 顶级分类，来自 /api/categories
+const categoryIndex = ref({ byId: {}, tops: [] })
+const allProducts = ref([]) // 来自 /api/products
+const loading = ref(false)
+const errorMsg = ref('')
 const priceRanges = [
   { label: '0-100', min: 0, max: 100 },
   { label: '100-300', min: 100, max: 300 },
@@ -106,31 +116,42 @@ const currentSort = ref('default')
 const currentPage = ref(1)
 const pageSize = 12
 
-const allProducts = ref([
-  { id: 1, name: 'KN95级莫兰迪色防护口罩', price: 79, category: '洗护', sales: 520, image: '/src/assets/uploads/goods1.png' },
-  { id: 2, name: '紫米全自动保温杯', price: 59, category: '餐厨', sales: 320, image: '/src/assets/uploads/goods2.png' },
-  { id: 3, name: '大容量多功能收纳箱', price: 129, category: '居家', sales: 180, image: '/src/assets/uploads/goods3.png' },
-  { id: 4, name: '智能颈椎按摩仪', price: 299, category: '电器', sales: 890, image: '/src/assets/uploads/goods4.png' },
-  { id: 5, name: '新疆阿克苏苹果', price: 39, category: '生鲜', sales: 1200, image: '/src/assets/uploads/fresh1.png' },
-  { id: 6, name: '进口智利车厘子', price: 89, category: '生鲜', sales: 980, image: '/src/assets/uploads/fresh2.png' },
-  { id: 7, name: '不粘锅炒锅', price: 199, category: '餐厨', sales: 450, image: '/src/assets/uploads/kitchen1.png' },
-  { id: 8, name: '陶瓷餐具套装', price: 159, category: '餐厨', sales: 320, image: '/src/assets/uploads/kitchen2.png' },
-  { id: 9, name: '纯棉四件套', price: 299, category: '居家', sales: 560, image: '/src/assets/uploads/home1.png' },
-  { id: 10, name: '乳胶枕头', price: 199, category: '居家', sales: 780, image: '/src/assets/uploads/home2.png' },
-  { id: 11, name: '女士纯棉T恤', price: 89, category: '服装', sales: 1100, image: '/src/assets/uploads/hot3.png' },
-  { id: 12, name: '婴儿纯棉连体衣', price: 79, category: '孕婴', sales: 650, image: '/src/assets/uploads/hot5.png' }
-])
+// 一次拉全量（当前只有个位数商品），分类按“顶级分类 + 子分类”整体过滤，
+// 避免后端只支持单分类精确匹配、点「手机数码」查不到子分类商品的问题。
+const loadData = async () => {
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const [tree, res] = await Promise.all([
+      api.categories.list(),
+      api.products.list({ page: 1, limit: 100 })
+    ])
+    categoryIndex.value = buildCategoryIndex(tree)
+    categories.value = categoryIndex.value.tops
+    allProducts.value = toViewProducts(res.products || [], categoryIndex.value)
+    applyRouteQuery()
+  } catch (e) {
+    errorMsg.value = e.message || '商品加载失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
 
-const filteredProducts = computed(() => {
+const filteredAll = computed(() => {
   let result = [...allProducts.value]
 
   if (searchQuery.value) {
     const keyword = searchQuery.value.toLowerCase()
-    result = result.filter(p => p.name.toLowerCase().includes(keyword))
+    result = result.filter(p =>
+      p.name.toLowerCase().includes(keyword) ||
+      (p.subtitle || '').toLowerCase().includes(keyword)
+    )
   }
 
   if (selectedCategory.value) {
-    result = result.filter(p => p.category === selectedCategory.value)
+    const cat = categoryIndex.value.byId[Number(selectedCategory.value)]
+    const groupIds = cat ? cat.groupIds : [Number(selectedCategory.value)]
+    result = result.filter(p => groupIds.includes(p.categoryId))
   }
 
   if (selectedPrice.value) {
@@ -152,26 +173,16 @@ const filteredProducts = computed(() => {
       break
   }
 
+  return result
+})
+
+const filteredProducts = computed(() => {
   const start = (currentPage.value - 1) * pageSize
-  return result.slice(start, start + pageSize)
+  return filteredAll.value.slice(start, start + pageSize)
 })
 
 const totalPages = computed(() => {
-  let total = [...allProducts.value]
-  if (searchQuery.value) {
-    const keyword = searchQuery.value.toLowerCase()
-    total = total.filter(p => p.name.toLowerCase().includes(keyword))
-  }
-  if (selectedCategory.value) {
-    total = total.filter(p => p.category === selectedCategory.value)
-  }
-  if (selectedPrice.value) {
-    const range = priceRanges.find(r => r.label === selectedPrice.value)
-    if (range) {
-      total = total.filter(p => p.price >= range.min && p.price < range.max)
-    }
-  }
-  return Math.max(1, Math.ceil(total.length / pageSize))
+  return Math.max(1, Math.ceil(filteredAll.value.length / pageSize))
 })
 
 const hasActiveFilters = computed(() => {
@@ -199,27 +210,36 @@ const addToFavorite = (product) => {
   console.log('收藏商品', product.name)
 }
 
-const initSearch = () => {
+const applyRouteQuery = () => {
   if (route.query.search) {
-    searchQuery.value = route.query.search
+    searchQuery.value = String(route.query.search)
   }
   if (route.query.category) {
-    selectedCategory.value = route.query.category
+    const raw = String(route.query.category)
+    // 兼容两种链接写法：?category=5（分类 id）与 ?category=手机数码（分类名）
+    const matched = /^\d+$/.test(raw)
+      ? raw
+      : (categories.value.find(c => c.name === raw)?.id ?? '')
+    selectedCategory.value = matched === '' ? '' : String(matched)
   }
 }
 
-watch(() => route.query.search, (newSearch) => {
-  searchQuery.value = newSearch || ''
+watch([searchQuery, selectedCategory, selectedPrice, currentSort], () => {
   currentPage.value = 1
 })
 
-watch(() => route.query.category, (newCategory) => {
-  selectedCategory.value = newCategory || ''
+watch(() => route.query.search, (value) => {
+  searchQuery.value = value ? String(value) : ''
+  currentPage.value = 1
+})
+
+watch(() => route.query.category, () => {
+  applyRouteQuery()
   currentPage.value = 1
 })
 
 onMounted(() => {
-  initSearch()
+  loadData()
 })
 </script>
 
@@ -313,6 +333,19 @@ onMounted(() => {
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;
   margin-bottom: 40px;
+}
+
+.list-tip {
+  padding: 60px 0;
+  text-align: center;
+  color: #999;
+  background-color: #fff;
+  border-radius: 8px;
+  margin-bottom: 40px;
+}
+
+.list-tip.error {
+  color: #AA2113;
 }
 
 .product-item {
