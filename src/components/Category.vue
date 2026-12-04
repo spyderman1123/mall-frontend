@@ -3,22 +3,29 @@
     <div class="head">
       <h2>{{ title }}</h2>
       <ul class="tab-list">
-        <li v-for="(tab, index) in tabs" :key="index" :class="{ active: currentTab === index }" @click="currentTab = index">
-          {{ tab }}
+        <li
+          v-for="(tab, index) in tabs"
+          :key="index"
+          :class="{ active: currentTab === index }"
+          @click="currentTab = index"
+        >
+          {{ tab.label }}
         </li>
       </ul>
-      <a href="#" class="more">查看更多 <span class="iconfont icon-arrow-right-bold"></span></a>
+      <router-link :to="`/list?category=${categoryId}`" class="more">
+        查看更多 <span class="iconfont icon-arrow-right-bold"></span>
+      </router-link>
     </div>
     <div class="content">
       <div class="left">
-        <a href="#">
+        <router-link :to="`/list?category=${categoryId}`">
           <img :src="leftImage" :alt="title">
-        </a>
+        </router-link>
       </div>
       <div class="right">
         <ul class="product-list">
-          <li v-for="(product, index) in displayProducts" :key="index" @click="goDetail(product.id)">
-            <a href="#">
+          <li v-for="product in displayProducts" :key="product.id" @click="goDetail(product.id)">
+            <a href="javascript:void(0)">
               <img :src="product.image" :alt="product.name">
               <h3>{{ product.name }}</h3>
               <p class="price"><small>¥</small>{{ product.price }}</p>
@@ -27,6 +34,7 @@
             <button class="add-btn" @click="addToCart(product, $event)">加入购物车</button>
           </li>
         </ul>
+        <p class="empty" v-if="!products.length">该分类暂无商品</p>
       </div>
     </div>
   </div>
@@ -36,11 +44,16 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '../stores/cart'
+import { categoryLeftById, defaultCategoryLeft } from '../assets/images'
 
 const props = defineProps({
   title: {
     type: String,
     required: true
+  },
+  categoryId: {
+    type: Number,
+    default: null
   },
   products: {
     type: Array,
@@ -51,19 +64,21 @@ const props = defineProps({
 const router = useRouter()
 const cartStore = useCartStore()
 
-const tabs = ref(['热门', '当季热卖', '新品上市'])
-const currentTab = ref(0)
+const tabs = ref([
+  { label: '热门', filter: (p) => p.isHot },
+  { label: '全部在售', filter: () => true },
+  { label: '新品上市', filter: (p) => p.isNew }
+])
+const currentTab = ref(1)
 
-const leftImageMap = {
-  '生鲜': '/src/assets/uploads/fresh_left.png',
-  '美食': '/src/assets/uploads/fresh_left.png',
-  '餐厨': '/src/assets/uploads/kitchen_left.png',
-  '居家': '/src/assets/uploads/home_left.png'
-}
+const leftImage = computed(() => categoryLeftById[props.categoryId] || defaultCategoryLeft)
 
-const leftImage = computed(() => leftImageMap[props.title] || '/src/assets/uploads/fresh_left.png')
-
-const displayProducts = computed(() => props.products.slice(0, 8))
+const displayProducts = computed(() => {
+  const filter = tabs.value[currentTab.value].filter
+  const matched = props.products.filter(filter)
+  // 标签下没有匹配商品时回退到全部，避免出现空板块
+  return (matched.length ? matched : props.products).slice(0, 8)
+})
 
 const goDetail = (id) => {
   router.push(`/detail/${id}`)
@@ -129,6 +144,7 @@ const addToCart = (product, e) => {
 .left {
   width: 240px;
   height: 610px;
+  flex-shrink: 0;
 }
 
 .left a {
@@ -180,6 +196,7 @@ const addToCart = (product, e) => {
 .product-list li img {
   width: 240px;
   height: 240px;
+  object-fit: cover;
 }
 
 .product-list li h3 {
@@ -226,5 +243,10 @@ const addToCart = (product, e) => {
 
 .add-btn:hover {
   background-color: #4a9f89;
+}
+
+.empty {
+  padding: 40px 0;
+  color: #999;
 }
 </style>

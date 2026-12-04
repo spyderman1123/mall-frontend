@@ -5,17 +5,19 @@
     <Entry />
     <FreshGoods title="新鲜好物" subtitle="新鲜出炉 品质靠谱" link="查看全部" />
     <HotRecommend />
-    <Category title="生鲜" :products="freshProducts" />
-    <Category title="美食" :products="foodProducts" />
-    <Category title="餐厨" :products="kitchenProducts" />
-    <Category title="居家" :products="homeProducts" />
-    <TopicRecommend />
+    <Category
+      v-for="section in sections"
+      :key="section.id"
+      :title="section.name"
+      :category-id="section.id"
+      :products="section.products"
+    />
     <Footer />
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import Header from '../components/Header.vue'
 import Footer from '../components/Footer.vue'
 import BackTop from '../components/BackTop.vue'
@@ -23,35 +25,39 @@ import Entry from '../components/Entry.vue'
 import FreshGoods from '../components/FreshGoods.vue'
 import HotRecommend from '../components/HotRecommend.vue'
 import Category from '../components/Category.vue'
-import TopicRecommend from '../components/TopicRecommend.vue'
+import { api } from '../api'
+import { buildCategoryIndex, toViewProducts } from '../data/adapter'
 
-const freshProducts = ref([
-  { id: 1, name: 'KN95级莫兰迪色防护口罩', price: 79, image: '/src/assets/uploads/goods1.png' },
-  { id: 2, name: '紫米全自动保温杯', price: 59, image: '/src/assets/uploads/goods2.png' },
-  { id: 3, name: '大容量多功能收纳箱', price: 129, image: '/src/assets/uploads/goods3.png' },
-  { id: 4, name: '智能颈椎按摩仪', price: 299, image: '/src/assets/uploads/goods4.png' }
-])
+// 首页分类板块全部来自后端：分类树 + 每个顶级分类下的商品
+const sections = ref([])
 
-const foodProducts = ref([
-  { id: 1, name: '新疆阿克苏苹果', price: 39, image: '/src/assets/uploads/fresh1.png' },
-  { id: 2, name: '进口智利车厘子', price: 89, image: '/src/assets/uploads/fresh2.png' },
-  { id: 3, name: '有机西兰花', price: 19, image: '/src/assets/uploads/fresh3.png' },
-  { id: 4, name: '新鲜三文鱼', price: 99, image: '/src/assets/uploads/fresh4.png' }
-])
+const loadSections = async () => {
+  try {
+    const [tree, list] = await Promise.all([
+      api.categories.list(),
+      api.products.list({ page: 1, limit: 100 }).then((res) => res.products || [])
+    ])
 
-const kitchenProducts = ref([
-  { id: 1, name: '不粘锅炒锅', price: 199, image: '/src/assets/uploads/kitchen1.png' },
-  { id: 2, name: '陶瓷餐具套装', price: 159, image: '/src/assets/uploads/kitchen2.png' },
-  { id: 3, name: '多功能料理机', price: 399, image: '/src/assets/uploads/kitchen3.png' },
-  { id: 4, name: '玻璃保鲜盒套装', price: 89, image: '/src/assets/uploads/kitchen4.png' }
-])
+    const index = buildCategoryIndex(tree || [])
+    const products = toViewProducts(list, index)
 
-const homeProducts = ref([
-  { id: 1, name: '纯棉四件套', price: 299, image: '/src/assets/uploads/home1.png' },
-  { id: 2, name: '乳胶枕头', price: 199, image: '/src/assets/uploads/home2.png' },
-  { id: 3, name: '智能扫地机器人', price: 999, image: '/src/assets/uploads/home3.png' },
-  { id: 4, name: '空气净化器', price: 599, image: '/src/assets/uploads/home4.png' }
-])
+    sections.value = index.tops
+      .map((top) => ({
+        id: top.id,
+        name: top.name,
+        // 顶级分类下的商品 = 直接挂在该分类 + 挂在其子分类
+        products: products.filter(
+          (p) => p.categoryId === top.id || index.byId[p.categoryId]?.parentId === top.id
+        )
+      }))
+      .filter((section) => section.products.length > 0)
+  } catch (e) {
+    console.warn('首页分类板块加载失败', e)
+    sections.value = []
+  }
+}
+
+onMounted(loadSections)
 </script>
 
 <style scoped>
