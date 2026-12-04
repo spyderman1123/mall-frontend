@@ -2,6 +2,9 @@
   <div class="detail-page">
     <Header />
     <div class="detail-content w">
+      <p v-if="loading" class="detail-tip">商品加载中…</p>
+      <p v-else-if="errorMsg" class="detail-tip error">{{ errorMsg }}</p>
+      <template v-else-if="product">
       <div class="detail-main">
         <div class="product-images">
           <div class="main-image">
@@ -33,8 +36,10 @@
               <span class="symbol">¥</span>
               <span class="amount">{{ product.price }}</span>
             </div>
-            <div class="original-price">¥{{ product.originalPrice }}</div>
-            <div class="discount">省 ¥{{ product.originalPrice - product.price }}</div>
+            <template v-if="product.originalPrice">
+              <div class="original-price">¥{{ product.originalPrice }}</div>
+              <div class="discount">省 ¥{{ (product.originalPrice - product.price).toFixed(2) }}</div>
+            </template>
           </div>
           <div class="features">
             <span v-for="(feature, index) in product.features" :key="index" class="tag">{{ feature }}</span>
@@ -104,10 +109,11 @@
           </div>
           <div v-if="activeTab === 'review'" class="review-content">
             <div class="review-header">
-              <span>用户评价 (128)</span>
-              <span class="rating">好评率 98%</span>
+              <span>用户评价 ({{ reviewCount }})</span>
+              <span class="rating">好评率 {{ goodRate }}%</span>
             </div>
             <div class="review-list">
+              <p v-if="!reviews.length" class="review-empty">这件商品还没有评价，欢迎下单后成为第一个评价的人</p>
               <div v-for="review in reviews" :key="review.id" class="review-item">
                 <div class="review-user">{{ review.user }}</div>
                 <div class="review-stars">
@@ -121,7 +127,7 @@
         </div>
       </div>
 
-      <div class="related-products">
+      <div class="related-products" v-if="relatedProducts.length">
         <h3>相关商品推荐</h3>
         <div class="related-list">
           <div
@@ -136,24 +142,32 @@
           </div>
         </div>
       </div>
+      </template>
     </div>
     <Footer />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Header from '../components/Header.vue'
 import Footer from '../components/Footer.vue'
-import { products } from '../data/products'
 import { useCartStore } from '../stores/cart'
+import { api } from '../api'
+import { buildCategoryIndex, toViewProduct, toViewProducts, toViewReview } from '../data/adapter'
 
 const route = useRoute()
 const router = useRouter()
 const cartStore = useCartStore()
 
-const product = ref(products[0])
+const product = ref(null)
+const relatedProducts = ref([])
+const reviews = ref([])
+const reviewCount = ref(0)
+const goodRate = ref(100)
+const loading = ref(true)
+const errorMsg = ref('')
 const currentImageIndex = ref(0)
 const quantity = ref(1)
 const activeTab = ref('desc')
@@ -164,19 +178,46 @@ const tabs = [
   { id: 'review', name: '用户评价' }
 ]
 
-const reviews = [
-  { id: 1, user: '***花', rating: 5, content: '商品质量很好，非常满意！', date: '2026-04-28' },
-  { id: 2, user: '***明', rating: 5, content: '物流很快，包装精美，值得购买。', date: '2026-04-25' },
-  { id: 3, user: '***丽', rating: 4, content: '整体不错，性价比很高。', date: '2026-04-20' },
-  { id: 4, user: '***军', rating: 5, content: '已经是第三次购买了，品质一如既往的好！', date: '2026-04-18' },
-  { id: 5, user: '***红', rating: 5, content: '送给朋友的礼物，包装很高档，朋友很喜欢。', date: '2026-04-15' }
-]
-
-const currentImage = computed(() => product.value.images[currentImageIndex.value])
-
-const relatedProducts = computed(() => {
-  return products.filter(p => p.category === product.value.category && p.id !== product.value.id).slice(0, 4)
+const currentImage = computed(() => {
+  if (!product.value) return ''
+  return product.value.images[currentImageIndex.value] || product.value.image
 })
+
+// 详情 + 评价 + 相关推荐，全部来自后端
+const loadDetail = async () => {
+  const id = Number(route.params.id)
+  loading.value = true
+  errorMsg.value = ''
+  currentImageIndex.value = 0
+  quantity.value = 1
+
+  try {
+    const tree = await api.categories.list()
+    const categoryIndex = buildCategoryIndex(tree)
+
+    const detail = await api.products.detail(id)
+    if (!detail) throw new Error('商品不存在')
+
+    product.value = toViewProduct(detail, categoryIndex)
+
+    reviews.value = (detail.reviews || []).map(toViewReview)
+    reviewCount.value = detail.reviewCount ?? reviews.value.length
+    const positive = reviews.value.filter(r => r.rating >= 4).length
+    goodRate.value = reviews.value.length
+      ? Math.round((positive / reviews.value.length) * 100)
+      : 100
+
+    const related = await api.products.list({ page: 1, limit: 20, category: product.value.categoryId })
+    relatedProducts.value = toViewProducts(related.products || [], categoryIndex)
+      .filter(p => p.id !== product.value.id)
+      .slice(0, 4)
+  } catch (e) {
+    product.value = null
+    errorMsg.value = e.message || '商品加载失败'
+  } finally {
+    loading.value = false
+  }
+}
 
 const decreaseQty = () => {
   if (quantity.value > 1) {
@@ -185,22 +226,25 @@ const decreaseQty = () => {
 }
 
 const increaseQty = () => {
-  if (quantity.value < product.value.stock) {
+  if (product.value && quantity.value < product.value.stock) {
     quantity.value++
   }
 }
 
 const validateQty = () => {
+  const stock = product.value ? product.value.stock : 1
   if (quantity.value < 1) quantity.value = 1
-  if (quantity.value > product.value.stock) quantity.value = product.value.stock
+  if (quantity.value > stock) quantity.value = stock
 }
 
 const addToCart = () => {
+  if (!product.value) return
   cartStore.addItem(product.value, quantity.value)
   alert(`已添加 ${quantity.value} 件 ${product.value.name} 到购物车`)
 }
 
 const buyNow = () => {
+  if (!product.value) return
   cartStore.addItem(product.value, quantity.value)
   router.push('/cart')
 }
@@ -209,13 +253,11 @@ const goDetail = (id) => {
   router.push(`/detail/${id}`)
 }
 
-onMounted(() => {
-  const id = parseInt(route.params.id) || 1
-  const found = products.find(p => p.id === id)
-  if (found) {
-    product.value = found
-  }
+watch(() => route.params.id, (value) => {
+  if (value) loadDetail()
 })
+
+onMounted(loadDetail)
 </script>
 
 <style scoped>
@@ -227,6 +269,25 @@ onMounted(() => {
 
 .detail-content {
   padding: 40px 0;
+}
+
+.detail-tip {
+  padding: 80px 0;
+  text-align: center;
+  color: #999;
+  background-color: #fff;
+  border-radius: 8px;
+  margin-bottom: 30px;
+}
+
+.detail-tip.error {
+  color: #AA2113;
+}
+
+.review-empty {
+  padding: 30px 0;
+  color: #999;
+  text-align: center;
 }
 
 .detail-main {
