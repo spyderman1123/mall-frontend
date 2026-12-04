@@ -18,15 +18,23 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import { api } from '../api'
+import { toViewProducts } from '../data/adapter'
 
-const products = ref([
-  { id: 1, name: '家用多功能电火锅', price: 199, image: '/src/assets/uploads/hot1.png' },
-  { id: 2, name: '无线蓝牙耳机', price: 299, image: '/src/assets/uploads/hot2.png' },
-  { id: 3, name: '女士纯棉T恤', price: 89, image: '/src/assets/uploads/hot3.png' },
-  { id: 4, name: '智能手环运动手表', price: 199, image: '/src/assets/uploads/hot4.png' },
-  { id: 5, name: '婴儿纯棉连体衣', price: 79, image: '/src/assets/uploads/hot5.png' }
-])
+// 人气推荐来自后端 /api/products/hot
+const products = ref([])
+
+const loadProducts = async () => {
+  try {
+    const list = await api.products.hot()
+    products.value = toViewProducts(list)
+  } catch (e) {
+    console.warn('热门商品加载失败', e)
+  }
+}
+
+onMounted(loadProducts)
 </script>
 
 <style scoped>

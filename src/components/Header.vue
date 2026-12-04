@@ -38,14 +38,10 @@
       </div>
       <ul class="nav">
         <li><router-link to="/">首页</router-link></li>
-        <li><router-link to="/list">生鲜</router-link></li>
-        <li><router-link to="/list?category=美食">美食</router-link></li>
-        <li><router-link to="/list?category=餐厨">餐厨</router-link></li>
-        <li><router-link to="/list?category=电器">电器</router-link></li>
-        <li><router-link to="/list?category=居家">居家</router-link></li>
-        <li><router-link to="/list?category=洗护">洗护</router-link></li>
-        <li><router-link to="/list?category=孕婴">孕婴</router-link></li>
-        <li><router-link to="/list?category=服装">服装</router-link></li>
+        <li><router-link to="/list">全部商品</router-link></li>
+        <li v-for="cat in navCategories" :key="cat.id">
+          <router-link :to="{ path: '/list', query: { category: cat.id } }">{{ cat.name }}</router-link>
+        </li>
       </ul>
       <div class="search">
         <form @submit.prevent="doSearch">
@@ -78,29 +74,26 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { useCartStore } from '../stores/cart'
-import { products } from '../data/products'
+import { api } from '../api'
+import { buildCategoryIndex } from '../data/adapter'
 
 const router = useRouter()
 const userStore = useUserStore()
 const cartStore = useCartStore()
 
-const searchKeyword = ref('')
-const showSearchPanel = ref(false)
-const searchHistory = ref(JSON.parse(localStorage.getItem('searchHistory') || '[]'))
-const suggestions = ref([])
+const navCategories = ref([]) // 导航分类来自后端 /api/categories
 
-const hotKeywords = ['口罩', '苹果', '三文鱼', '保温杯', '乳胶枕头', '不粘锅', 'T恤']
-
-const handleSearch = () => {
-  if (!searchKeyword.value.trim()) {
-    suggestions.value = []
-    return
+const loadCategories = async () => {
+  try {
+    const tree = await api.categories.list()
+    navCategories.value = buildCategoryIndex(tree).tops
+  } catch (e) {
+    console.warn('分类加载失败，导航暂时只保留全部商品入口', e)
   }
-  const keyword = searchKeyword.value.toLowerCase()
-  suggestions.value = products
-    .filter(p => p.name.toLowerCase().includes(keyword))
-    .slice(0, 5)
 }
+
+const searchKeyword = ref('')
+const searchHistory = ref(JSON.parse(localStorage.getItem('searchHistory') || '[]'))
 
 const doSearch = () => {
   const keyword = searchKeyword.value.trim()
@@ -144,6 +137,8 @@ const getAvatarColor = (username) => {
   }
   return avatarColors[Math.abs(hash) % avatarColors.length]
 }
+
+onMounted(loadCategories)
 </script>
 
 <style scoped>

@@ -20,9 +20,11 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '../stores/cart'
+import { api } from '../api'
+import { toViewProducts } from '../data/adapter'
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -42,12 +44,19 @@ defineProps({
   }
 })
 
-const products = ref([
-  { id: 1, name: 'KN95级莫兰迪色防护口罩你值得拥有', price: 79, image: '/src/assets/uploads/goods1.png' },
-  { id: 2, name: '紫米全自动保温杯便携式杯子', price: 59, image: '/src/assets/uploads/goods2.png' },
-  { id: 3, name: '大容量多功能收纳箱整理箱', price: 129, image: '/src/assets/uploads/goods3.png' },
-  { id: 4, name: '智能颈椎按摩仪颈部按摩器', price: 299, image: '/src/assets/uploads/goods4.png' }
-])
+// 新品来自后端 /api/products/new
+const products = ref([])
+
+const loadProducts = async () => {
+  try {
+    const list = await api.products.new()
+    products.value = toViewProducts(list).slice(0, 4)
+  } catch (e) {
+    console.warn('新品加载失败', e)
+  }
+}
+
+onMounted(loadProducts)
 
 const goDetail = (id) => {
   router.push(`/detail/${id}`)
