@@ -4,15 +4,18 @@
       <div class="category" @mouseleave="leaveCategory">
         <ul>
           <li
-            v-for="(item, index) in categories"
-            :key="index"
+            v-for="(item, index) in tops"
+            :key="item.id"
             @mouseenter="enterCategory(index)"
             :class="{ active: currentIndex === index }"
           >
             <p>
-              <a href="#">{{ item.main }}</a>
-              <a href="#">{{ item.sub1 }}</a>
-              <a href="#">{{ item.sub2 }}</a>
+              <router-link :to="`/list?category=${item.id}`">{{ item.name }}</router-link>
+              <router-link
+                v-for="child in item.children"
+                :key="child.id"
+                :to="`/list?category=${child.id}`"
+              >{{ child.name }}</router-link>
             </p>
             <span class="iconfont icon-arrow-right-bold"></span>
           </li>
@@ -21,12 +24,12 @@
       <div class="banner">
         <ul class="banner-list">
           <li v-for="(banner, index) in banners" :key="index" v-show="currentBanner === index">
-            <a href="#">
+            <router-link to="/list">
               <img :src="banner" alt="">
-            </a>
+            </router-link>
           </li>
         </ul>
-        <ul class="circle">
+        <ul class="circle" v-if="banners.length > 1">
           <li
             v-for="(_, index) in banners"
             :key="index"
@@ -34,10 +37,10 @@
             @click="currentBanner = index"
           ></li>
         </ul>
-        <a href="#" class="prev" @click.prevent="prevBanner">
+        <a href="#" class="prev" v-if="banners.length > 1" @click.prevent="prevBanner">
           <span class="iconfont icon-arrow-left-bold"></span>
         </a>
-        <a href="#" class="next" @click.prevent="nextBanner">
+        <a href="#" class="next" v-if="banners.length > 1" @click.prevent="nextBanner">
           <span class="iconfont icon-arrow-right-bold"></span>
         </a>
       </div>
@@ -47,27 +50,29 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { api } from '../api'
+import { bannerImage } from '../assets/images'
 
-const categories = ref([
-  { main: '生鲜', sub1: '水果', sub2: '蔬菜' },
-  { main: '美食', sub1: '零食', sub2: '糕点' },
-  { main: '餐厨', sub1: '锅具', sub2: '餐具' },
-  { main: '电器', sub1: '生活电器', sub2: '厨房电器' },
-  { main: '居家', sub1: '床品', sub2: '收纳' },
-  { main: '洗护', sub1: '面部护理', sub2: '身体护理' },
-  { main: '孕婴', sub1: '奶粉', sub2: '玩具' },
-  { main: '服装', sub1: '男装', sub2: '女装' },
-  { main: '美妆', sub1: '护肤', sub2: '彩妆' },
-  { main: '品牌', sub1: '品牌制造', sub2: '' }
-])
+// 顶部巨型分类菜单改为读取后端分类树
+const tops = ref([])
+
+const loadCategories = async () => {
+  try {
+    const tree = await api.categories.list()
+    tops.value = (tree || []).map((top) => ({
+      id: top.id,
+      name: top.name,
+      children: (top.children || []).slice(0, 2)
+    }))
+  } catch (e) {
+    console.warn('分类加载失败', e)
+    tops.value = []
+  }
+}
 
 const currentIndex = ref(-1)
 const currentBanner = ref(0)
-const banners = ref([
-  '/src/assets/uploads/banner1.png',
-  '/src/assets/uploads/banner1.png',
-  '/src/assets/uploads/banner1.png'
-])
+const banners = ref([bannerImage])
 
 let timer = null
 
@@ -88,12 +93,14 @@ const nextBanner = () => {
 }
 
 const startAutoPlay = () => {
+  if (banners.value.length < 2) return
   timer = setInterval(() => {
     nextBanner()
   }, 3000)
 }
 
 onMounted(() => {
+  loadCategories()
   startAutoPlay()
 })
 
@@ -205,7 +212,6 @@ onUnmounted(() => {
   width: 40px;
   height: 60px;
   background-color: rgba(0, 0, 0, 0.5);
-  margin-top: -30px;
   margin-top: -30px;
   display: flex;
   align-items: center;
