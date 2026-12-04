@@ -2,7 +2,7 @@
   <div class="w fresh">
     <div class="box-hd">
       <h2>{{ title }}<small>{{ subtitle }}</small></h2>
-      <a href="#">{{ link }} <span class="iconfont icon-arrow-right-bold"></span></a>
+      <router-link to="/list">{{ link }} <span class="iconfont icon-arrow-right-bold"></span></router-link>
     </div>
     <div class="box-bd">
       <ul>
