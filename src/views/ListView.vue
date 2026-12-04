@@ -2,7 +2,7 @@
   <div class="list-page">
     <Header />
     <div class="list-banner">
-      <img src="/src/assets/uploads/banner1.png" alt="">
+      <img :src="bannerImage" alt="">
     </div>
     <div class="list-content w">
       <div class="filter-bar">
@@ -86,6 +86,7 @@ import Footer from '../components/Footer.vue'
 import { useCartStore } from '../stores/cart'
 import { api } from '../api'
 import { buildCategoryIndex, toViewProducts } from '../data/adapter'
+import { bannerImage } from '../assets/images'
 
 const router = useRouter()
 const route = useRoute()

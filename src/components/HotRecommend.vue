@@ -5,8 +5,8 @@
     </div>
     <div class="box-bd">
       <ul>
-        <li v-for="product in products" :key="product.id">
-          <a href="#">
+        <li v-for="product in products" :key="product.id" @click="goDetail(product.id)">
+          <a href="javascript:void(0)">
             <img :src="product.image" :alt="product.name">
             <h3 class="title">{{ product.name }}</h3>
             <p class="price"><small>¥</small>{{ product.price }}</p>
@@ -19,8 +19,15 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '../api'
 import { toViewProducts } from '../data/adapter'
+
+const router = useRouter()
+
+const goDetail = (id) => {
+  router.push(`/detail/${id}`)
+}
 
 // 人气推荐来自后端 /api/products/hot
 const products = ref([])
