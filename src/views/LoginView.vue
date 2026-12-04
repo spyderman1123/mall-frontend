@@ -7,20 +7,20 @@
       </div>
 
       <form @submit.prevent="handleSubmit" class="login-form">
-        <div class="form-item" v-if="isRegister">
+        <div class="form-item">
           <input
             type="text"
             v-model="form.username"
-            placeholder="请输入用户名"
+            :placeholder="isRegister ? '请输入用户名（3 位以上）' : '请输入用户名'"
             required
           >
         </div>
 
-        <div class="form-item">
+        <div class="form-item" v-if="isRegister">
           <input
-            type="tel"
-            v-model="form.phone"
-            placeholder="请输入手机号"
+            type="email"
+            v-model="form.email"
+            placeholder="请输入邮箱"
             required
           >
         </div>
@@ -29,7 +29,7 @@
           <input
             type="password"
             v-model="form.password"
-            placeholder="请输入密码"
+            placeholder="请输入密码（至少 6 位）"
             required
           >
         </div>
@@ -43,38 +43,15 @@
           >
         </div>
 
-        <div class="form-item captcha" v-if="!isRegister">
-          <input
-            type="text"
-            v-model="form.captcha"
-            placeholder="请输入验证码"
-            required
-          >
-          <button type="button" class="captcha-btn" @click="sendCaptcha" :disabled="captchaCountdown > 0">
-            {{ captchaCountdown > 0 ? `${captchaCountdown}s后重发` : '获取验证码' }}
-          </button>
-        </div>
+        <p v-if="errorMsg" class="form-error">{{ errorMsg }}</p>
 
-        <div class="form-item remember" v-if="!isRegister">
-          <label>
-            <input type="checkbox" v-model="form.remember">
-            <span>记住我</span>
-          </label>
-          <a href="#" class="forgot">忘记密码？</a>
-        </div>
-
-        <button type="submit" class="submit-btn">
-          {{ isRegister ? '注册' : '登录' }}
+        <button type="submit" class="submit-btn" :disabled="submitting">
+          {{ submitting ? '处理中…' : (isRegister ? '注册' : '登录') }}
         </button>
 
-        <div class="social-login">
-          <p>其他登录方式</p>
-          <div class="social-icons">
-            <button type="button" @click="socialLogin('wechat')">微信</button>
-            <button type="button" @click="socialLogin('qq')">QQ</button>
-            <button type="button" @click="socialLogin('weibo')">微博</button>
-          </div>
-        </div>
+        <p class="demo-tip" v-if="!isRegister">
+          演示账号：<strong>demo</strong> / <strong>demo1234</strong>
+        </p>
       </form>
 
       <div class="login-footer">
@@ -92,76 +69,59 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
-import { useCartStore } from '../stores/cart'
 
 const router = useRouter()
 const userStore = useUserStore()
-const cartStore = useCartStore()
 
 const isRegister = ref(false)
-const captchaCountdown = ref(0)
+const submitting = ref(false)
+const errorMsg = ref('')
 
 const form = reactive({
   username: '',
-  phone: '',
+  email: '',
   password: '',
-  confirmPassword: '',
-  captcha: '',
-  remember: false
+  confirmPassword: ''
 })
 
-const sendCaptcha = () => {
-  if (!form.phone) {
-    alert('请输入手机号')
-    return
-  }
-  if (!/^1[3-9]\d{9}$/.test(form.phone)) {
-    alert('请输入正确的手机号')
-    return
-  }
-  captchaCountdown.value = 60
-  const timer = setInterval(() => {
-    captchaCountdown.value--
-    if (captchaCountdown.value <= 0) {
-      clearInterval(timer)
-    }
-  }, 1000)
-  alert(`验证码已发送到: ${form.phone}`)
-}
+const handleSubmit = async () => {
+  if (submitting.value) return
+  errorMsg.value = ''
 
-const handleSubmit = () => {
-  if (isRegister.value) {
-    if (!form.username) {
-      alert('请输入用户名')
-      return
-    }
-    if (form.password.length < 6) {
-      alert('密码长度不能少于6位')
-      return
-    }
-    if (form.password !== form.confirmPassword) {
-      alert('两次输入的密码不一致')
-      return
-    }
-    alert('注册成功！')
-    isRegister.value = false
-  } else {
-    if (!form.phone || !form.password) {
-      alert('请输入手机号和密码')
-      return
-    }
-    const success = userStore.login(form.username || form.phone, form.password)
-    if (success) {
-      alert('登录成功！')
-      router.push('/')
+  if (!form.username.trim()) {
+    errorMsg.value = '请输入用户名'
+    return
+  }
+  if (form.password.length < 6) {
+    errorMsg.value = '密码至少 6 位'
+    return
+  }
+  if (isRegister.value && form.password !== form.confirmPassword) {
+    errorMsg.value = '两次输入的密码不一致'
+    return
+  }
+  if (isRegister.value && !/^\S+@\S+\.\S+$/.test(form.email)) {
+    errorMsg.value = '请输入有效的邮箱地址'
+    return
+  }
+
+  submitting.value = true
+  try {
+    if (isRegister.value) {
+      await userStore.register({
+        username: form.username.trim(),
+        email: form.email.trim(),
+        password: form.password
+      })
     } else {
-      alert('登录失败，请检查账号密码')
+      await userStore.login(form.username.trim(), form.password)
     }
+    router.push('/')
+  } catch (e) {
+    errorMsg.value = e.message || (isRegister.value ? '注册失败，请稍后重试' : '登录失败，请检查账号密码')
+  } finally {
+    submitting.value = false
   }
-}
-
-const socialLogin = (type) => {
-  alert(`正在使用${type}登录...`)
 }
 </script>
 
@@ -290,6 +250,32 @@ const socialLogin = (type) => {
 
 .submit-btn:hover {
   background-color: #4a9f89;
+}
+
+.submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.form-error {
+  margin-bottom: 15px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: #fff1f0;
+  color: #c0392b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.demo-tip {
+  margin-top: 15px;
+  text-align: center;
+  font-size: 13px;
+  color: #999;
+}
+
+.demo-tip strong {
+  color: #5EB69C;
 }
 
 .social-login {
